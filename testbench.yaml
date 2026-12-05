@@ -1,0 +1,11 @@
+providers:
+  - Laravel\Fortify\FortifyServiceProvider
+  - Laravel\Passkeys\PasskeysServiceProvider
+  - Studeo\IdentityDev\Tests\Support\TestConfiguration
+  - Studeo\Images\ImagesServiceProvider
+  - Studeo\Identity\IdentityServiceProvider
+dont-discover:
+  - laravel/sanctum
+env:
+  DB_CONNECTION: sqlite
+  DB_DATABASE: ':memory:'

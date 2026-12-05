@@ -1,0 +1,48 @@
+{
+    "name": "studeo/identity-dev",
+    "description": "Development conveniences for studeo/identity: seeded users, a footer toolbar to become one of them, and a helper for tests.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "illuminate/support": "^13.0",
+        "laravel/passkeys": "^0.2.1",
+        "studeo/identity": "^0.1"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.13",
+        "laravel/pint": "^1.27",
+        "orchestra/testbench": "^11.0",
+        "pestphp/pest": "^5.2",
+        "pestphp/pest-plugin-laravel": "^5.0",
+        "phpstan/phpstan": "<2.3.6",
+        "studeo/check": "^0.1.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Studeo\\IdentityDev\\": ""
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Studeo\\IdentityDev\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "scripts": {
+        "test": [
+            "pest",
+            "@test:mysql"
+        ],
+        "test:mysql": "pest -c phpunit.mysql.xml.dist",
+        "check": "vendor/bin/check",
+        "analyse": "phpstan analyse --memory-limit=1G",
+        "pint": "pint --dirty --format agent",
+        "lint": "pint --test"
+    }
+}
