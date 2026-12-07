@@ -71,3 +71,22 @@ it('defines the element once however often the script runs', function () {
 it('sends the token of the cookie the framework sets, never one baked into the page', function () {
     expect(toolbarSource())->toContain('XSRF-TOKEN')->toContain('X-XSRF-TOKEN');
 });
+
+it('docks at the bottom left by default and drags across all four corners in local storage', function () {
+    $source = toolbarSource();
+
+    expect($source)
+        ->toContain('left: 12px; bottom: 12px;')
+        ->toContain("const CORNER_KEY = 'identity-dev:toolbar:corner';")
+        ->toContain("const CORNERS = ['bl', 'br', 'tl', 'tr'];")
+        ->toContain('data-corner="br"')
+        ->toContain('data-corner="tl"')
+        ->toContain('data-corner="tr"')
+        ->toContain(':not([data-dragging])')
+        ->toContain(':host([data-dragging]) {')
+        ->toContain('pointerdown')
+        ->toContain('pointermove')
+        ->toContain('pointerup');
+
+    expect($source)->not->toContain('right: 12px; bottom: 12px;');
+});

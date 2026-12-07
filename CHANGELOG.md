@@ -4,6 +4,8 @@ Breaking and notable changes per release, following [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+- Defaulted the toolbar pill to the bottom-left corner so it stays clear of right-hand inspector drawers and footer action bars, and made the pill draggable to snap and persist to any of the four viewport corners via constructed `CSSStyleSheet` positioning (zero inline styles).
+
 ## [0.1.0]
 
 First release: local-only development conveniences for `studeo/identity`. Includes the non-discovered `IdentityDevServiceProvider` that refuses to boot outside `local` and does nothing when debug is off; second-factor and email-verification relaxation and session password-confirmation stamping; `IdentityDevSeeder` and `SeededRoster` for seeded tier users under `identity-dev.test`; the `identity-dev:sanitize` command for safely sanitizing local database copies; a shadow-DOM footer toolbar with loopback/host guards, CSRF protection, and CSP nonce support; and the `InteractsWithIdentity::actingAsIdentity` test helper. Tested on PostgreSQL and MySQL.
