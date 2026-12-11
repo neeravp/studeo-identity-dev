@@ -8,6 +8,8 @@
 
 **One place to switch on.** Every relaxation is behind one provider. Registering it turns them on; not registering it turns them off. There is no second switch.
 
+**Separate provider for client preview.** Client preview mode lives behind a dedicated `final` provider (`IdentityPreviewServiceProvider`) rather than loosening the `local` provider. Preview mode requires an explicit single hostname and a server-only signing secret, fails closed when unconfigured, never registers the local database sanitising command, and mints short-lived host-bound HMAC grants via `identity-dev:preview-link` (`one to three days`) instead of exposing a shared static token.
+
 **Only users under the reserved domain.** The toolbar offers the users that the package's seeder created and, after the sanitising command, every user of the copy, all found by a reserved address domain, which is a fixed condition of every query. The one thing a request names is the local part of such an address; the package completes it with the domain. A search term only narrows the list inside the domain. A host that needs other kinds of users adds them to the seeder, under the same domain.
 
 **The seeder acts as its own owner.** Identity gives a Global Admin or a Domain Admin only by the Owner, so the seeder makes an Owner and acts as that user through Identity's Actions; it never writes a role link itself. It never acts as a real owner: a database whose owner role is held by someone outside the reserved domain is refused, because it may be a copy of a real one, and adding users with a known password to real data is exactly what the package must not do.

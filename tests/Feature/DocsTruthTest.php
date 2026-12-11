@@ -8,10 +8,12 @@ use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Arr;
 use Illuminate\Support\ServiceProvider;
+use Studeo\IdentityDev\Console\PreviewLinkCommand;
 use Studeo\IdentityDev\Console\SanitizeCommand;
 use Studeo\IdentityDev\Database\Seeders\IdentityDevSeeder;
 use Studeo\IdentityDev\Http\StampPasswordConfirmation;
 use Studeo\IdentityDev\IdentityDevServiceProvider;
+use Studeo\IdentityDev\IdentityPreviewServiceProvider;
 use Studeo\IdentityDev\Support\LocalDatabaseHost;
 use Studeo\IdentityDev\Support\ReservedUsers;
 use Studeo\IdentityDev\Support\SeededUser;
@@ -67,7 +69,7 @@ function docsTruthClasses(): array
     $classes = [];
 
     foreach (PackageFiles::trackedOrFail('*.php') as $file) {
-        if (str_starts_with($file, 'tests/') || $file === 'check.php') {
+        if (str_starts_with($file, 'tests/') || str_starts_with($file, 'config/') || $file === 'check.php') {
             continue;
         }
 
@@ -250,15 +252,22 @@ it('names in the documents the configuration keys that the provider sets, and no
         ->and(array_values(array_filter($documented, fn (string $key): bool => str_starts_with($key, 'identity.') && ! in_array($key, $changed, true))))->toBe([]);
 });
 
-it('has no configuration file, no published file and no discovered provider, as the documents say', function () {
+it('has no discovered provider, no published file, and only preview configuration defaults', function () {
     $composer = json_decode(docsTruthText('composer.json'), true, 512, JSON_THROW_ON_ERROR);
-    $sources = implode("\n", array_map(fn (string $file): string => (string) file_get_contents(dirname(__DIR__, 2)."/{$file}"), array_filter(PackageFiles::trackedOrFail('*.php'), fn (string $file): bool => ! str_starts_with($file, 'tests/'))));
+    $devProvider = (string) file_get_contents(dirname(__DIR__, 2).'/IdentityDevServiceProvider.php');
+    $previewProvider = (string) file_get_contents(dirname(__DIR__, 2).'/IdentityPreviewServiceProvider.php');
+    /** @var array<string, mixed> $configDefaults */
+    $configDefaults = require dirname(__DIR__, 2).'/config/identity-dev.php';
+    $previewDefaults = is_array($configDefaults['preview'] ?? null) ? $configDefaults['preview'] : [];
 
-    expect(docsTruthText('README.md'))->toContain('the package has no configuration file')
-        ->and(PackageFiles::scan(dirname(__DIR__, 2), 'config/*'))->toBe([])
-        ->and($composer['extra']['laravel']['providers'] ?? null)->toBeNull();
-    expect($sources)->not->toContain('mergeConfigFrom');
-    expect($sources)->not->toContain('->publishes(');
+    expect(docsTruthText('README.md'))->toContain('local mode has no configuration file')
+        ->and(PackageFiles::scan(dirname(__DIR__, 2), 'config/*'))->toBe(['config/identity-dev.php'])
+        ->and(array_keys($configDefaults))->toBe(['preview'])
+        ->and(array_keys($previewDefaults))->toBe(['secret', 'host'])
+        ->and($composer['extra']['laravel']['providers'] ?? null)->toBeNull()
+        ->and($devProvider)->not->toContain('mergeConfigFrom')
+        ->and($devProvider)->not->toContain('->publishes(')
+        ->and($previewProvider)->not->toContain('->publishes(');
 });
 
 it('names the session key that the password confirmation writes', function () {
@@ -290,6 +299,20 @@ it('shows an installation block that works: the package, the line for Composer a
     expect(app()->getProviders(IdentityDevServiceProvider::class))->toHaveCount(1);
 });
 
+it('shows a client preview registration block that registers the preview provider only in `preview`', function () {
+    $block = docsTruthBlock('README.md', 'Client preview', 'php');
+
+    $host = fn (): ServiceProvider => eval('return new class(app()) extends \Illuminate\Support\ServiceProvider {'.$block.'};');
+
+    app()->instance('env', 'production');
+    $host()->register();
+    expect(app()->getProviders(IdentityPreviewServiceProvider::class))->toBe([]);
+
+    app()->instance('env', 'preview');
+    $host()->register();
+    expect(app()->getProviders(IdentityPreviewServiceProvider::class))->toHaveCount(1);
+});
+
 it('shows a seeder block that calls a seeder of the package, only in `local`, and an example that extends it', function () {
     $block = docsTruthBlock('README.md', 'The seeder', 'php');
     preg_match('/\\\\(Studeo\\\\IdentityDev\\\\[A-Za-z\\\\]+)::class/', $block, $called);
@@ -317,7 +340,7 @@ it('shows a test example that uses a trait of the package with a method it has',
         ->and(method_exists($trait[1] ?? '', $method[1] ?? ''))->toBeTrue();
 });
 
-it('names the routes and the command that the provider registers in `local` with debug on', function () {
+it('names the routes and the commands that the providers register', function () {
     RestrictionProbe::registerInLocal();
     $router = app(Router::class);
     $router->getRoutes()->refreshNameLookups();
@@ -333,7 +356,10 @@ it('names the routes and the command that the provider registers in `local` with
     $actualNames = array_map(fn (string $line): string => explode(' ', $line)[2], $actual);
     sort($names);
     sort($actualNames);
-    $command = (new ReflectionClass(SanitizeCommand::class))->getDefaultProperties()['signature'];
+    $sanitizeCommand = (new ReflectionClass(SanitizeCommand::class))->getDefaultProperties()['signature'];
+    $previewLinkCommand = (new ReflectionClass(PreviewLinkCommand::class))->getDefaultProperties()['signature'];
+    $expectedCommands = [explode(' ', $previewLinkCommand)[0], explode(' ', $sanitizeCommand)[0]];
+    sort($expectedCommands);
     $spoken = [];
 
     foreach (docsTruthTexts() as $text) {
@@ -341,10 +367,14 @@ it('names the routes and the command that the provider registers in `local` with
         $spoken = [...$spoken, ...$found[0]];
     }
 
+    $spoken = array_values(array_unique($spoken));
+    sort($spoken);
+
     expect($documented)->toBe(array_map(fn (string $line): string => implode(' ', array_slice(explode(' ', $line), 0, 2)), $actual))
         ->and($names)->toBe($actualNames)
-        ->and($command)->toContain('identity-dev:sanitize')->toContain('--dry-run')
-        ->and(array_values(array_unique($spoken)))->toBe([explode(' ', $command)[0]]);
+        ->and($sanitizeCommand)->toContain('identity-dev:sanitize')->toContain('--dry-run')
+        ->and($previewLinkCommand)->toContain('identity-dev:preview-link')->toContain('--expires=1d')
+        ->and($spoken)->toBe($expectedCommands);
 });
 
 it('writes in words the two limits that the toolbar has', function () {

@@ -4,6 +4,8 @@ Breaking and notable changes per release, following [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+- Added `IdentityPreviewServiceProvider` for isolated `preview` environments (`APP_DEBUG=false`), `config/identity-dev.php` (`preview.secret` and single-hostname `preview.host`), fail-closed `PreviewHost` / `PreviewConfig` / `PreviewGate` HMAC-SHA256 grant verification, and `identity-dev:preview-link` (`--expires=1d`..`3d`) with `NotPreviewEnvironmentException` and `PreviewLinkRefusedException`.
+
 ## [0.1.1]
 
 - Defaulted the toolbar pill to the bottom-left corner so it stays clear of right-hand inspector drawers and footer action bars, and made the pill draggable to snap and persist to any of the four viewport corners via constructed `CSSStyleSheet` positioning (zero inline styles).

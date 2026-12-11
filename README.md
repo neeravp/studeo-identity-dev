@@ -12,6 +12,7 @@ Published for the maintainer's own use and offered as-is under the MIT license. 
 - [Status](#status)
 - [Why a separate package](#why-a-separate-package)
 - [Installation](#installation)
+- [Client preview](#client-preview)
 - [What it relaxes](#what-it-relaxes)
 - [The seeder](#the-seeder)
 - [The toolbar](#the-toolbar)
@@ -43,9 +44,28 @@ public function register(): void
 }
 ```
 
-The provider refuses to boot, with an exception that names this fix, in every environment whose name is not exactly `local`, the `testing` environment included. In `local` with debug off it registers nothing and does not refuse. There is no setting for either; the package has no configuration file.
+The provider refuses to boot, with an exception that names this fix, in every environment whose name is not exactly `local`, the `testing` environment included. In `local` with debug off it registers nothing and does not refuse. There is no setting for either; local mode has no configuration file.
 
 Removing that block, or the package, switches every relaxation off.
+
+## Client preview
+
+For isolated client preview deployments (`APP_ENV=preview`, `APP_DEBUG=false`), register `Studeo\IdentityDev\IdentityPreviewServiceProvider` by hand in the host's `AppServiceProvider` while keeping the package in `require-dev` so production builds (`--no-dev`) exclude it completely:
+
+```php
+public function register(): void
+{
+    if ($this->app->environment('preview')) {
+        $this->app->register(\Studeo\IdentityDev\IdentityPreviewServiceProvider::class);
+    }
+}
+```
+
+Preview mode fails closed unless `IDENTITY_DEV_PREVIEW_SECRET` (at least thirty-two characters, kept strictly on the server) and `IDENTITY_DEV_PREVIEW_HOST` (one exact single hostname such as `preview.example.com`) are configured in `config/identity-dev.php`, along with a non-blank `app.key`. It never registers `identity-dev:sanitize`. Mint host-bound, time-bounded preview links for one to three days with:
+
+```
+php artisan identity-dev:preview-link --expires=1d
+```
 
 ## What it relaxes
 

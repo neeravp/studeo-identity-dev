@@ -6,6 +6,7 @@ The observable contract of the package. Where this and the code disagree, the co
 
 <!-- generated:contents -->
 - [Environment](#environment)
+- [Client preview](#client-preview)
 - [Second factor and email verification](#second-factor-and-email-verification)
 - [Password confirmation](#password-confirmation)
 - [The seeder](#the-seeder)
@@ -19,7 +20,14 @@ The observable contract of the package. Where this and the code disagree, the co
 - The provider runs only in the `local` environment: the environment name must be exactly `local` (no wildcard, no folding of case).
 - In any other environment, `testing` included, registering the provider throws `Studeo\IdentityDev\Exceptions\NotLocalEnvironmentException` before the provider registers anything. The message names the environment, the one environment that is allowed and the fix.
 - In `local` with debug off, the provider registers and does nothing: no route, middleware, listener, binding or seeder.
-- The package has no configuration file and no setting that changes any of this.
+- Local mode reads no configuration file and has no setting that changes any of this.
+
+## Client preview
+
+- `Studeo\IdentityDev\IdentityPreviewServiceProvider` runs only in the `preview` environment (exact match). In any other environment it throws `Studeo\IdentityDev\Exceptions\NotPreviewEnvironmentException` before registering anything.
+- Preview mode works with debug off, never registers `identity-dev:sanitize`, and fails closed (registering no command, binding, route, or middleware) unless `config/identity-dev.php` supplies `preview.secret` (`IDENTITY_DEV_PREVIEW_SECRET`, at least thirty-two characters), `preview.host` (`IDENTITY_DEV_PREVIEW_HOST`, one exact single hostname with no wildcards, lists, schemes, ports, or whitespace, matched against the raw `Host` header), and a non-blank `app.key`.
+- In active `preview` mode, `identity-dev:preview-link` accepts `--expires=1d`, `--expires=2d`, or `--expires=3d` (one to three days; default one day) and outputs a host-bound, HMAC-SHA256-signed `#grant=<exp>.<sig>` unlock URL and its UTC expiry timestamp; outside `preview`, when inactive, or on any other `--expires` value, it refuses with `PreviewLinkRefusedException` and exits non-zero.
+- `PreviewGate` enforces distinct signing scopes for link grants versus cookie grants, binds grants to the single configured host, secret, and `app.key`, verifies both `now < exp` and the three-day ceiling server-side, and issues `HttpOnly`, `SameSite=Lax` cookies (`__Host-identity_dev_preview` on HTTPS, `identity_dev_preview` on HTTP) aligned to the exact grant expiry timestamp.
 
 ## Second factor and email verification
 
