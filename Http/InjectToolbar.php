@@ -19,7 +19,10 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class InjectToolbar
 {
-    public function __construct(private readonly UrlGenerator $urls) {}
+    public function __construct(
+        private readonly UrlGenerator $urls,
+        private readonly ?PreviewRequest $preview = null,
+    ) {}
 
     /**
      * @param  Closure(Request): Response  $next
@@ -28,11 +31,29 @@ final class InjectToolbar
     {
         $response = $next($request);
 
-        if ($this->asksForAPage($request) && $this->isHtml($response)) {
+        if ($this->shouldInject($request, $response)) {
             $this->addTo($response, $request);
         }
 
         return $response;
+    }
+
+    private function shouldInject(Request $request, Response $response): bool
+    {
+        return $this->allowsPreview($request) && $this->asksForAPage($request) && $this->isHtml($response);
+    }
+
+    private function allowsPreview(Request $request): bool
+    {
+        if ($this->preview === null) {
+            return true;
+        }
+
+        if ($request->routeIs('identity-dev.preview.unlock.show')) {
+            return false;
+        }
+
+        return $this->preview->hasValidGrant($request);
     }
 
     private function addTo(Response $response, Request $request): void
@@ -62,6 +83,8 @@ final class InjectToolbar
             $this->urls->route('identity-dev.login', [], false),
             $this->urls->route('identity-dev.logout', [], false),
             $this->addressOfTheUser($request),
+            $this->preview === null ? null : 'Preview',
+            $this->preview === null ? null : $this->urls->route('identity-dev.preview.lock', [], false),
         );
     }
 

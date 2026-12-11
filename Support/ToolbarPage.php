@@ -29,18 +29,32 @@ final class ToolbarPage
     }
 
     /**
-     * The element, with the paths of its three routes (it knows no prefix) and the address of the signed-in user, if any.
+     * The element, with the paths of its routes (it knows no prefix), the address of the signed-in user if any, and optional preview label and lock path.
      */
-    public static function element(string $usersPath, string $loginPath, string $logoutPath, ?string $userEmail): string
-    {
-        return sprintf(
-            '%s data-users="%s" data-login="%s" data-logout="%s" data-user="%s"></identity-dev-toolbar>',
-            self::TAG,
-            self::escape($usersPath),
-            self::escape($loginPath),
-            self::escape($logoutPath),
-            self::escape($userEmail ?? ''),
-        );
+    public static function element(
+        string $usersPath,
+        string $loginPath,
+        string $logoutPath,
+        ?string $userEmail,
+        ?string $label = null,
+        ?string $lockPath = null,
+    ): string {
+        $attributes = [
+            sprintf('data-users="%s"', self::escape($usersPath)),
+            sprintf('data-login="%s"', self::escape($loginPath)),
+            sprintf('data-logout="%s"', self::escape($logoutPath)),
+            sprintf('data-user="%s"', self::escape($userEmail ?? '')),
+        ];
+
+        if ($label !== null) {
+            $attributes[] = sprintf('data-label="%s"', self::escape($label));
+        }
+
+        if ($lockPath !== null) {
+            $attributes[] = sprintf('data-lock="%s"', self::escape($lockPath));
+        }
+
+        return self::TAG.' '.implode(' ', $attributes).'></identity-dev-toolbar>';
     }
 
     /**

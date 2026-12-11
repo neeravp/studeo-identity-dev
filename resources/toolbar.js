@@ -12,14 +12,15 @@
     :host([data-corner="br"]:not([data-dragging])) { left: auto; right: 12px; align-items: flex-end; }
     :host([data-corner="tl"]:not([data-dragging])) { top: 12px; bottom: auto; flex-direction: column-reverse; }
     :host([data-corner="tr"]:not([data-dragging])) { left: auto; right: 12px; top: 12px; bottom: auto; flex-direction: column-reverse; align-items: flex-end; }
-    .pill, .user, .signout { font: inherit; color: inherit; cursor: pointer; border: 1px solid #556; background: #1b1d24; border-radius: 999px; padding: 5px 12px; }
+    .pill, .user, .signout, .lock { font: inherit; color: inherit; cursor: pointer; border: 1px solid #556; background: #1b1d24; border-radius: 999px; padding: 5px 12px; }
     .pill { box-shadow: 0 2px 10px #0006; touch-action: none; user-select: none; cursor: grab; }
     :host([data-dragging]) .pill { cursor: grabbing; }
-    .pill:focus-visible, .user:focus-visible, .signout:focus-visible, .search:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 2px; }
+    .pill:focus-visible, .user:focus-visible, .signout:focus-visible, .lock:focus-visible, .search:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 2px; }
     .panel { margin-bottom: 8px; width: min(360px, calc(100vw - 24px)); max-height: min(70vh, 520px); overflow: auto; padding: 10px; border: 1px solid #556; border-radius: 10px; background: #14161c; color: #eee; box-shadow: 0 6px 24px #0008; }
     :host([data-corner^="t"]) .panel { margin-bottom: 0; margin-top: 8px; }
     .panel[hidden] { display: none; }
     .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .search { box-sizing: border-box; width: 100%; padding: 6px 8px; margin-bottom: 8px; font: inherit; color: inherit; background: #0c0d11; border: 1px solid #556; border-radius: 6px; }
     .status { margin: 0 0 8px; color: #ffb4a8; }
@@ -84,8 +85,16 @@
       this.signout = node('button', 'signout', 'Sign out');
       this.signout.type = 'button';
       this.signout.addEventListener('click', () => this.post(this.dataset.logout));
+      const actions = node('div', 'actions');
+      actions.append(this.signout);
+      if (this.dataset.lock) {
+        this.lock = node('button', 'lock', 'Lock');
+        this.lock.type = 'button';
+        this.lock.addEventListener('click', () => this.post(this.dataset.lock));
+        actions.append(this.lock);
+      }
       const head = node('div', 'head');
-      head.append(this.who, this.signout);
+      head.append(this.who, actions);
       this.search = node('input', 'search');
       this.search.type = 'search';
       this.search.id = 'search';
@@ -167,7 +176,8 @@
     }
 
     label() {
-      this.pill.textContent = 'Dev: ' + (this.current || 'guest');
+      const prefix = this.dataset.label || 'Dev';
+      this.pill.textContent = prefix + ': ' + (this.current || 'guest');
       this.who.textContent = this.current || 'Not signed in';
       this.signout.hidden = !this.current;
     }
@@ -224,6 +234,15 @@
     }
 
     explain(code) {
+      if (this.dataset.lock) {
+        const preview = {
+          403: 'Preview toolbar access was refused.',
+          404: 'Preview access has expired or is not active, or that user no longer exists. Open a fresh preview link.',
+          419: 'The page is out of date. Reload it and try again.',
+          422: 'That is not a user of the toolbar.',
+        };
+        return preview[code] || 'The toolbar was refused (status ' + code + ').';
+      }
       const known = { 403: 'The toolbar answers requests from this machine only.', 404: 'That user does not exist any more.', 419: 'The page is out of date. Reload it and try again.', 422: 'That is not a user of the toolbar.' };
       return known[code] || 'The toolbar was refused (status ' + code + ').';
     }

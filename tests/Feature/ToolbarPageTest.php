@@ -78,3 +78,13 @@ it('escapes the paths of the element', function () {
 it('takes the first directive of a name when a policy repeats it, as a browser does', function () {
     expect(ToolbarPage::nonceFromPolicy("script-src 'nonce-first'; script-src 'nonce-second'"))->toBe('first');
 });
+
+it('builds the element with optional escaped preview label and lock path and omits them when null', function () {
+    $local = ToolbarPage::element('/identity-dev/users', '/identity-dev/login', '/identity-dev/logout', null);
+    $preview = ToolbarPage::element('/identity-dev/users', '/identity-dev/login', '/identity-dev/logout', 'owner@identity-dev.test', 'Pre"view', '/identity-dev/lock?x=1&y=2');
+
+    expect($local)->not->toContain('data-label=')
+        ->and($local)->not->toContain('data-lock=')
+        ->and($preview)->toContain('data-label="Pre&quot;view"')
+        ->and($preview)->toContain('data-lock="/identity-dev/lock?x=1&amp;y=2"');
+});

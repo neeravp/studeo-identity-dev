@@ -67,6 +67,8 @@ Preview mode fails closed unless `IDENTITY_DEV_PREVIEW_SECRET` (at least thirty-
 php artisan identity-dev:preview-link --expires=1d
 ```
 
+Opening the printed `#grant=<exp>.<sig>` link unlocks the preview toolbar in an `HttpOnly` cookie aligned to the grant's exact expiry timestamp (`X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-store`). Unauthorized visitors receive zero toolbar bytes and `404` on preview toolbar routes, while unlocked visitors see a `Preview:` pill with a `Lock` button and per-request relaxation scoped strictly to `@identity-dev.test` accounts; rotating `IDENTITY_DEV_PREVIEW_SECRET` revokes all minted links and active cookies immediately.
+
 ## What it relaxes
 
 - The second factor: `identity.require_second_factor` is set to `false`, so an administrator without a second factor is not refused.

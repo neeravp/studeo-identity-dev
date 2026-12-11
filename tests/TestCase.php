@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Studeo\IdentityDev\Tests;
 
+use Illuminate\Cookie\Middleware\EncryptCookies;
 use Laravel\Fortify\FortifyServiceProvider;
 use Laravel\Passkeys\PasskeysServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;
@@ -34,5 +35,12 @@ abstract class TestCase extends Orchestra
     {
         $app['config']->set('database.default', 'sqlite');
         $app['config']->set('database.connections.sqlite.database', ':memory:');
+    }
+
+    protected function tearDown(): void
+    {
+        EncryptCookies::flushState();
+
+        parent::tearDown();
     }
 }

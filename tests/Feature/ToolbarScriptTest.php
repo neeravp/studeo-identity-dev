@@ -90,3 +90,15 @@ it('docks at the bottom left by default and drags across all four corners in loc
 
     expect($source)->not->toContain('right: 12px; bottom: 12px;');
 });
+
+it('supports custom pill label, lock button when configured, and preview-aware refusal copy', function () {
+    $source = toolbarSource();
+
+    expect($source)
+        ->toContain("this.dataset.label || 'Dev'")
+        ->toContain('this.dataset.lock')
+        ->toContain("node('button', 'lock', 'Lock')")
+        ->toContain('this.post(this.dataset.lock)')
+        ->toContain('Preview access has expired or is not active')
+        ->toContain('Preview toolbar access was refused.');
+});
