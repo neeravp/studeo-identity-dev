@@ -61,13 +61,13 @@ public function register(): void
 }
 ```
 
-Preview mode fails closed unless `IDENTITY_DEV_PREVIEW_SECRET` (at least thirty-two characters, kept strictly on the server) and `IDENTITY_DEV_PREVIEW_HOST` (one exact single hostname such as `preview.example.com`) are configured in `config/identity-dev.php`, along with a non-blank `app.key`. It never registers `identity-dev:sanitize`. Mint host-bound, time-bounded preview links for one to three days with:
+Preview mode fails closed unless `preview.secret` (`IDENTITY_DEV_PREVIEW_SECRET`, at least thirty-two characters, kept strictly on the server) and `preview.host` (`IDENTITY_DEV_PREVIEW_HOST`, one exact single hostname such as `preview.example.com`) are configured in `config/identity-dev.php`, along with a non-blank `app.key`. It never registers `identity-dev:sanitize`. Mint host-bound, time-bounded preview links for one to three days with:
 
 ```
 php artisan identity-dev:preview-link --expires=1d
 ```
 
-Opening the printed `#grant=<exp>.<sig>` link unlocks the preview toolbar in an `HttpOnly` cookie aligned to the grant's exact expiry timestamp (`X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-store`). Unauthorized visitors receive zero toolbar bytes and `404` on preview toolbar routes, while unlocked visitors see a `Preview:` pill with a `Lock` button and per-request relaxation scoped strictly to `@identity-dev.test` accounts; rotating `IDENTITY_DEV_PREVIEW_SECRET` revokes all minted links and active cookies immediately. When `IdentityDevSeeder` runs in active `preview` mode, each newly created account receives a unique random forty-character throwaway password instead of `SeededUser::PASSWORD`, keeping password login closed.
+Opening the printed `#grant=<exp>.<sig>` link unlocks the preview toolbar in an `HttpOnly` cookie aligned to the grant's exact expiry timestamp (`X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-store`). Unauthorized visitors receive zero toolbar bytes and `404` on preview toolbar routes, while unlocked visitors see a `Preview:` pill with a `Lock` button and per-request relaxation scoped strictly to `@identity-dev.test` accounts; rotating `IDENTITY_DEV_PREVIEW_SECRET` revokes all minted links and active cookies immediately. All preview routes bind controller actions and `IdentityPreviewServiceProvider` respects cached configuration and cached routes (`config:cache` and `route:cache` / `php artisan optimize`); after rotating or clearing `IDENTITY_DEV_PREVIEW_SECRET` in an optimized deployment, run `php artisan config:cache` again (and `php artisan route:cache` or `php artisan route:clear` when deactivating preview mode). When `IdentityDevSeeder` runs in active `preview` mode, each newly created account receives a unique random forty-character throwaway password instead of `SeededUser::PASSWORD`, keeping password login closed.
 
 ## What it relaxes
 

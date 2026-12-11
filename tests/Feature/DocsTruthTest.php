@@ -15,6 +15,8 @@ use Studeo\IdentityDev\Http\StampPasswordConfirmation;
 use Studeo\IdentityDev\IdentityDevServiceProvider;
 use Studeo\IdentityDev\IdentityPreviewServiceProvider;
 use Studeo\IdentityDev\Support\LocalDatabaseHost;
+use Studeo\IdentityDev\Support\PreviewConfig;
+use Studeo\IdentityDev\Support\PreviewGate;
 use Studeo\IdentityDev\Support\ReservedUsers;
 use Studeo\IdentityDev\Support\SeededUser;
 use Studeo\IdentityDev\Tests\Support\PackageFiles;
@@ -220,6 +222,7 @@ it('tells a method, a constant and a parameter list of a class from one that it 
     'a parameter that was renamed' => [SeededUser::class, 'withRoles', 'string ...$roles', false],
     'a name the code does not have' => [IdentityDevSeeder::class, 'usersOfTheHost', null, false],
     'a method that is private' => [LocalDatabaseHost::class, 'hostsOf', null, false],
+    'the afterSeed hook' => [IdentityDevSeeder::class, 'afterSeed', '', true],
 ]);
 
 it('names in the documents the configuration keys that the provider sets, and no other', function () {
@@ -401,3 +404,110 @@ it('keeps no sentence of the time when the package was being built', function (s
 
     expect($files)->toBe([]);
 })->with(['step by step', 'built step', 'Today there is', 'What exists', 'as they are built', 'written by the step', 'Status: in development']);
+
+it('names in the documents the preview configuration keys and environment variables of config/identity-dev.php, and no other', function () {
+    $configPath = dirname(__DIR__, 2).'/config/identity-dev.php';
+    /** @var array<string, mixed> $defaults */
+    $defaults = require $configPath;
+    $actualKeys = array_keys(Arr::dot($defaults));
+    sort($actualKeys);
+
+    preg_match_all("/env\('([A-Z0-9_]+)'\)/", (string) file_get_contents($configPath), $envMatches);
+    $actualEnvVars = array_values(array_unique($envMatches[1]));
+    sort($actualEnvVars);
+
+    $documentedKeys = [];
+    $documentedEnvVars = [];
+
+    foreach (docsTruthTexts() as $text) {
+        preg_match_all('/`(preview\.[a-z_]+)`/', $text, $keys);
+        preg_match_all('/\b(IDENTITY_DEV_[A-Z0-9_]+)\b/', $text, $vars);
+        $documentedKeys = [...$documentedKeys, ...$keys[1]];
+        $documentedEnvVars = [...$documentedEnvVars, ...$vars[1]];
+    }
+
+    $documentedKeys = array_values(array_unique($documentedKeys));
+    $documentedEnvVars = array_values(array_unique($documentedEnvVars));
+    sort($documentedKeys);
+    sort($documentedEnvVars);
+
+    $readmePreview = docsTruthSection('README.md', 'Client preview');
+    $specPreview = docsTruthSection('SPEC.md', 'Client preview');
+
+    expect($actualKeys)->toBe(['preview.host', 'preview.secret'])
+        ->and($actualEnvVars)->toBe(['IDENTITY_DEV_PREVIEW_HOST', 'IDENTITY_DEV_PREVIEW_SECRET'])
+        ->and($documentedKeys)->toBe($actualKeys)
+        ->and($documentedEnvVars)->toBe($actualEnvVars);
+
+    foreach ($actualKeys as $key) {
+        expect($readmePreview)->toContain("`{$key}`")
+            ->and($specPreview)->toContain("`{$key}`");
+    }
+
+    foreach ($actualEnvVars as $envVar) {
+        expect($readmePreview)->toContain("`{$envVar}`")
+            ->and($specPreview)->toContain("`{$envVar}`");
+    }
+});
+
+it('names the preview routes, preview-link options, preview cookie names, and preview limits that the code enforces', function () {
+    app()->instance('env', 'preview');
+    config([
+        'app.debug' => false,
+        'app.key' => 'base64:'.base64_encode(str_repeat('a', 32)),
+        'identity-dev.preview.secret' => str_repeat('s', PreviewConfig::MIN_SECRET_LENGTH),
+        'identity-dev.preview.host' => 'preview.example.com',
+    ]);
+    app()->register(IdentityPreviewServiceProvider::class);
+
+    $router = app(Router::class);
+    $router->getRoutes()->refreshNameLookups();
+    $routes = array_values(array_filter(
+        $router->getRoutes()->getRoutes(),
+        fn (Route $route): bool => str_starts_with((string) $route->getName(), 'identity-dev.'),
+    ));
+    $actual = array_map(
+        fn (Route $route): string => implode('|', array_diff($route->methods(), ['HEAD'])).' '.$route->uri().' '.$route->getName(),
+        $routes,
+    );
+    sort($actual);
+
+    $specPreview = docsTruthSection('SPEC.md', 'Client preview');
+    preg_match_all('/`(GET|POST) (identity-dev\/[a-z]+)`/', $specPreview, $verbs);
+    preg_match_all('/`(identity-dev\.[a-z.]+)`/', $specPreview, $names);
+
+    $documentedRoutes = array_map(fn (string $method, string $path): string => "{$method} {$path}", $verbs[1], $verbs[2]);
+    sort($documentedRoutes);
+    $documentedNames = array_values(array_unique($names[1]));
+    sort($documentedNames);
+
+    $actualRoutes = array_map(fn (string $line): string => implode(' ', array_slice(explode(' ', $line), 0, 2)), $actual);
+    $actualNames = array_map(fn (string $line): string => explode(' ', $line)[2], $actual);
+    sort($actualRoutes);
+    sort($actualNames);
+
+    $readmePreview = docsTruthSection('README.md', 'Client preview');
+    $afterSeed = (new ReflectionClass(IdentityDevSeeder::class))->getMethod('afterSeed');
+
+    expect([PreviewConfig::MIN_SECRET_LENGTH, PreviewConfig::MIN_EXPIRY_DAYS, PreviewConfig::MAX_EXPIRY_DAYS])->toBe([32, 1, 3])
+        ->and($documentedRoutes)->toBe($actualRoutes)
+        ->and($documentedNames)->toBe($actualNames)
+        ->and($readmePreview)->toContain('identity-dev:preview-link --expires=1d')
+        ->and($readmePreview)->toContain('thirty-two')
+        ->and($readmePreview)->toContain('one to three days')
+        ->and($specPreview)->toContain('--expires=1d')
+        ->and($specPreview)->toContain('--expires=2d')
+        ->and($specPreview)->toContain('--expires=3d')
+        ->and($specPreview)->toContain('thirty-two')
+        ->and($specPreview)->toContain('one to three days')
+        ->and($specPreview)->toContain('three-day')
+        ->and($specPreview)->toContain('`PreviewGate::HTTPS_COOKIE_NAME`')
+        ->and($specPreview)->toContain('`PreviewGate::HTTP_COOKIE_NAME`')
+        ->and($specPreview)->toContain(PreviewGate::HTTPS_COOKIE_NAME)
+        ->and($specPreview)->toContain(PreviewGate::HTTP_COOKIE_NAME)
+        ->and($afterSeed->isProtected())->toBeTrue()
+        ->and($afterSeed->getNumberOfParameters())->toBe(0)
+        ->and(docsTruthText('README.md'))->toContain('afterSeed()')
+        ->and(docsTruthText('SPEC.md'))->toContain('afterSeed(): void')
+        ->and(docsTruthText('API.md'))->toContain('afterSeed(): void');
+});

@@ -2,7 +2,7 @@
 
 ## Principles
 
-**Absent in production.** The package is a development dependency and the host registers it by hand in the `local` environment only. A deployment built without development dependencies has no code that can relax anything. Where the package is present and finds itself in the `production` environment, it refuses to boot.
+**Absent in production.** The package is a development dependency and the host registers its local provider by hand in the `local` environment only, or its separate preview provider in an isolated `preview` environment only. A deployment built without development dependencies has no code that can relax anything. Where the package is present and finds itself in the `production` environment, it refuses to boot.
 
 **No bypass in Identity.** Identity gains no switch, flag or hook for development. The package reaches the same effect from outside, through the two configuration keys that the restriction check reads on every request and through the session key of the password confirmation. If Identity changed the meaning of those keys, this package's tests would fail first.
 

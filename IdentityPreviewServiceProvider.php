@@ -103,6 +103,10 @@ final class IdentityPreviewServiceProvider extends ServiceProvider
 
     private function registerPreviewRoutes(): void
     {
+        if ($this->app->routesAreCached()) {
+            return;
+        }
+
         $router = $this->app->make(Router::class);
 
         $this->registerUnlockRoutes($router);
