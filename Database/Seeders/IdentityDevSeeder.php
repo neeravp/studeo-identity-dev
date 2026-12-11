@@ -9,6 +9,7 @@ use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
 use Studeo\Identity\Actions\AdministratorExistsAction;
 use Studeo\Identity\Actions\AssignRoleAction;
 use Studeo\Identity\Actions\CreateAdminAction;
@@ -28,16 +29,20 @@ use Studeo\IdentityDev\Exceptions\InvalidSeededUserException;
 use Studeo\IdentityDev\Exceptions\OwnerCannotActException;
 use Studeo\IdentityDev\Exceptions\RealOwnerExistsException;
 use Studeo\IdentityDev\Exceptions\SeederRefusedException;
+use Studeo\IdentityDev\Support\PreviewConfig;
 use Studeo\IdentityDev\Support\SeededRoster;
 use Studeo\IdentityDev\Support\SeededUser;
 
 /**
- * One user for each tier, a suspended user and an unverified user, all under the reserved address domain with the known password. The seeder acts as the
- * seeded owner and goes only through the Actions of Identity; it is idempotent. A host extends it and overrides `users()` (and, if it needs to, `domains()`).
+ * One user for each tier, a suspended user and an unverified user, all under the reserved address domain. In `local` with debug on, accounts receive the
+ * known password; in an active `preview` environment (even with debug off), each new account receives a unique random throwaway password. The seeder acts as
+ * the seeded owner and goes only through the Actions of Identity; it is idempotent. A host extends it and overrides `users()`, `domains()`, or `afterSeed()`.
  * The owner is not in the list: the seeder always makes it, because the other tiers are given by it.
  */
 class IdentityDevSeeder extends Seeder
 {
+    private const int PREVIEW_PASSWORD_LENGTH = 40;
+
     public function __construct(
         private Application $app,
         private AbilityCatalogue $catalogue,
@@ -53,21 +58,14 @@ class IdentityDevSeeder extends Seeder
 
     public function run(): void
     {
-        $this->ensureLocalEnvironment();
+        $environment = $this->resolveAllowedEnvironment();
 
-        if (! $this->app->hasDebugModeEnabled()) {
+        if (! $this->shouldSeed($environment)) {
             return;
         }
 
-        $users = $this->checkedUsers();
-        $this->warnWhenNoDomain();
-        $this->call(IdentityRolesSeeder::class);
-        $owner = $this->actor($this->seedOwner());
-        $this->defineMissingTierRoles($owner, $users);
-
-        foreach ($users as $user) {
-            $this->seedUser($owner, $user);
-        }
+        $this->seedAccounts($environment === 'preview');
+        $this->afterSeed();
     }
 
     /**
@@ -90,12 +88,52 @@ class IdentityDevSeeder extends Seeder
         return $this->catalogue->domains();
     }
 
-    private function ensureLocalEnvironment(): void
+    /**
+     * Runs after seeded accounts and roles are ensured, only when seeding actually ran.
+     */
+    protected function afterSeed(): void {}
+
+    private function resolveAllowedEnvironment(): string
     {
         $environment = $this->app->environment();
+        $name = is_string($environment) ? $environment : '';
 
-        if ($environment !== 'local') {
-            throw new SeederRefusedException(is_string($environment) ? $environment : '', static::class);
+        if (! in_array($name, ['local', 'preview'], true)) {
+            throw new SeederRefusedException($name, static::class);
+        }
+
+        return $name;
+    }
+
+    private function shouldSeed(string $environment): bool
+    {
+        return match ($environment) {
+            'local' => $this->app->hasDebugModeEnabled(),
+            'preview' => $this->isPreviewActive(),
+            default => false,
+        };
+    }
+
+    private function isPreviewActive(): bool
+    {
+        return PreviewConfig::fromArray(config('identity-dev.preview')) !== null && $this->hasAppKey(config('app.key'));
+    }
+
+    private function hasAppKey(mixed $key): bool
+    {
+        return is_string($key) && trim($key) !== '';
+    }
+
+    private function seedAccounts(bool $preview): void
+    {
+        $users = $this->checkedUsers();
+        $this->warnWhenNoDomain();
+        $this->call(IdentityRolesSeeder::class);
+        $owner = $this->actor($this->seedOwner($preview));
+        $this->defineMissingTierRoles($owner, $users);
+
+        foreach ($users as $user) {
+            $this->seedUser($owner, $user, $preview);
         }
     }
 
@@ -139,7 +177,7 @@ class IdentityDevSeeder extends Seeder
         return $owner;
     }
 
-    private function seedOwner(): Model
+    private function seedOwner(bool $preview): Model
     {
         $owner = $this->findSeededOwner();
 
@@ -149,7 +187,7 @@ class IdentityDevSeeder extends Seeder
 
         $this->ensureNoOtherOwnerExists();
 
-        return $this->createOwner();
+        return $this->createOwner($preview);
     }
 
     /**
@@ -170,15 +208,16 @@ class IdentityDevSeeder extends Seeder
         }
     }
 
-    private function createOwner(): Model
+    private function createOwner(bool $preview): Model
     {
         $owner = SeededUser::owner();
+        $password = $this->passwordForNewUser($preview);
 
         return ($this->createAdmin)(CreateAdminInput::fromValidated([
             'name' => $owner->name,
             'email' => $owner->email(),
-            'password' => SeededUser::PASSWORD,
-            'password_confirmation' => SeededUser::PASSWORD,
+            'password' => $password,
+            'password_confirmation' => $password,
         ]));
     }
 
@@ -227,9 +266,9 @@ class IdentityDevSeeder extends Seeder
         ]);
     }
 
-    private function seedUser(Authenticatable $owner, SeededUser $user): void
+    private function seedUser(Authenticatable $owner, SeededUser $user, bool $preview): void
     {
-        $account = $this->findAccount($user) ?? $this->registerAccount($user);
+        $account = $this->findAccount($user) ?? $this->registerAccount($user, $preview);
 
         $this->verifyWhenWanted($account, $user);
         $this->giveRoles($owner, $account, $user);
@@ -241,14 +280,21 @@ class IdentityDevSeeder extends Seeder
         return $this->userModel()->newQuery()->where('email', $user->email())->first();
     }
 
-    private function registerAccount(SeededUser $user): Model
+    private function registerAccount(SeededUser $user, bool $preview): Model
     {
+        $password = $this->passwordForNewUser($preview);
+
         return ($this->registerUser)(RegisterUserInput::fromValidated([
             'name' => $user->name,
             'email' => $user->email(),
-            'password' => SeededUser::PASSWORD,
-            'password_confirmation' => SeededUser::PASSWORD,
+            'password' => $password,
+            'password_confirmation' => $password,
         ]));
+    }
+
+    private function passwordForNewUser(bool $preview): string
+    {
+        return $preview ? Str::password(self::PREVIEW_PASSWORD_LENGTH) : SeededUser::PASSWORD;
     }
 
     private function verifyWhenWanted(Model $account, SeededUser $user): void

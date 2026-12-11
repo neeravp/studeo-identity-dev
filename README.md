@@ -67,7 +67,7 @@ Preview mode fails closed unless `IDENTITY_DEV_PREVIEW_SECRET` (at least thirty-
 php artisan identity-dev:preview-link --expires=1d
 ```
 
-Opening the printed `#grant=<exp>.<sig>` link unlocks the preview toolbar in an `HttpOnly` cookie aligned to the grant's exact expiry timestamp (`X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-store`). Unauthorized visitors receive zero toolbar bytes and `404` on preview toolbar routes, while unlocked visitors see a `Preview:` pill with a `Lock` button and per-request relaxation scoped strictly to `@identity-dev.test` accounts; rotating `IDENTITY_DEV_PREVIEW_SECRET` revokes all minted links and active cookies immediately.
+Opening the printed `#grant=<exp>.<sig>` link unlocks the preview toolbar in an `HttpOnly` cookie aligned to the grant's exact expiry timestamp (`X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-store`). Unauthorized visitors receive zero toolbar bytes and `404` on preview toolbar routes, while unlocked visitors see a `Preview:` pill with a `Lock` button and per-request relaxation scoped strictly to `@identity-dev.test` accounts; rotating `IDENTITY_DEV_PREVIEW_SECRET` revokes all minted links and active cookies immediately. When `IdentityDevSeeder` runs in active `preview` mode, each newly created account receives a unique random forty-character throwaway password instead of `SeededUser::PASSWORD`, keeping password login closed.
 
 ## What it relaxes
 
@@ -79,14 +79,14 @@ The two configuration values are set after every provider of the application has
 
 ## The seeder
 
-`Studeo\IdentityDev\Database\Seeders\IdentityDevSeeder` makes the users to sign in as, all under the reserved address domain `identity-dev.test` and all with the same known password, `Studeo\IdentityDev\Support\SeededUser::PASSWORD`:
+`Studeo\IdentityDev\Database\Seeders\IdentityDevSeeder` makes the users to sign in as, all under the reserved address domain `identity-dev.test`. In `local` with debug on, accounts get the known password `Studeo\IdentityDev\Support\SeededUser::PASSWORD`; in active `preview` (even with debug off), each newly created account gets a unique random forty-character throwaway password so password login stays closed:
 
 - `owner@identity-dev.test`, the Owner.
 - `global-admin@identity-dev.test`, a Global Admin.
 - `domain-admin-<domain>@identity-dev.test`, a Domain Admin for each domain of the abilities that the application registered (a domain is the first segment of an ability such as `forum.post.edit`). An application without such an ability gets none, and the seeder says so.
 - `user@identity-dev.test`, an ordinary user; `suspended@identity-dev.test`, a suspended user; `unverified@identity-dev.test`, a user whose address is not verified.
 
-Call it from the host's `DatabaseSeeder`, inside a block that runs only in `local`:
+Call it from the host's `DatabaseSeeder`, inside a block that runs only in `local` (or `local` and `preview` when using client preview mode):
 
 ```php
 if (app()->environment('local')) {
@@ -96,7 +96,7 @@ if (app()->environment('local')) {
 
 It goes only through the Actions of Identity, acting as the seeded Owner, and it runs as often as you like: a user that exists is not made again, and a role, a verification or a suspension that a half-finished run left out is added. It never changes the name or the password of an existing user and never reinstates a suspended one. The roles of the tiers have the slugs `identity-dev-global-admin` and `identity-dev-domain-admin-<domain>`; a role that already has such a slug is left as it is.
 
-It refuses, with an exception that names the fix, in every environment whose name is not exactly `local`. If the owner role is held by a user whose address is not under the reserved domain, it refuses and writes nothing: start from an empty database, for example with `php artisan migrate:fresh --seed`.
+It refuses, with an exception that names the fix, in every environment whose name is neither `local` nor `preview` (in `local` with debug off, or in unconfigured `preview`, it does nothing and skips `afterSeed()`). If the owner role is held by a user whose address is not under the reserved domain, it refuses and writes nothing: start from an empty database, for example with `php artisan migrate:fresh --seed`.
 
 To add users of your own, extend the seeder and override `users()`, naming the roles of your application that you have defined before:
 
@@ -110,7 +110,7 @@ final class AppDevSeeder extends IdentityDevSeeder
 }
 ```
 
-The address of every seeded user is the local part under `identity-dev.test`, so a seeder of the host cannot write outside the domain. Override `domains()` to choose the domains that get a Domain Admin.
+The address of every seeded user is the local part under `identity-dev.test`, so a seeder of the host cannot write outside the domain. Override `domains()` to choose the domains that get a Domain Admin, and override `afterSeed()` to seed host domain data only when seeding actually ran.
 
 ## The toolbar
 

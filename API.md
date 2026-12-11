@@ -6,7 +6,7 @@ The classes a host or a test may use, then the ones that are internal. Behaviour
 
 - `Studeo\IdentityDev\IdentityDevServiceProvider`: the provider that the host registers by hand in the `local` environment.
 - `Studeo\IdentityDev\IdentityPreviewServiceProvider`: the `final` provider that the host registers by hand in the `preview` environment.
-- `Studeo\IdentityDev\Database\Seeders\IdentityDevSeeder`: the seeder of the users, called from the host's seeder in `local`. A host extends it and overrides `users(): list<SeededUser>` and `domains(): list<string>` (both `protected`).
+- `Studeo\IdentityDev\Database\Seeders\IdentityDevSeeder`: the seeder of the users, called from the host's seeder in `local` or active `preview`. A host extends it and overrides `users(): list<SeededUser>`, `domains(): list<string>`, or `afterSeed(): void` (all `protected`; `afterSeed(): void` runs only when seeding actually ran).
 - `Studeo\IdentityDev\Support\SeededUser`: one user of the seeder as data. Named constructors `owner()`, `globalAdmin()`, `domainAdmin(string $domain)` and `ordinary(string $localPart, string $name)`; copies `asUnverified()`, `asSuspended()` and `withRoles(string ...$slugs)`; `email()`, `label()` and `tierRoleSlug()`; the constants `DOMAIN`, `PASSWORD` and `LOCAL_PART_PATTERN`.
 - `Studeo\IdentityDev\Support\SeededTier`: the kind of a seeded user (owner, global admin, domain admin, ordinary).
 - `Studeo\IdentityDev\Support\SeededRoster`: `forDomains(array $domains)` gives the default users besides the owner and `withOwner(array $domains)` gives them with the owner first; the default of `IdentityDevSeeder::users()` is the first.

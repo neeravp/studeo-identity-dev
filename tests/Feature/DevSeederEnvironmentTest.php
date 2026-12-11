@@ -18,7 +18,7 @@ it('refuses to seed in an environment other than local', function (string $envir
     config(['app.debug' => true]);
 
     expect(fn () => seed())->toThrow(SeederRefusedException::class);
-})->with(['production', 'staging', 'testing', 'Local', 'local-dev', '']);
+})->with(['production', 'staging', 'testing', 'Local', 'local-dev', 'Preview', 'preview-1', '']);
 
 it('refuses in an environment other than local also with debug off', function () {
     app()->instance('env', 'production');
@@ -42,6 +42,7 @@ it('names the environment, the one it allows and the fix in the refusal', functi
     expect($message)->toBeString()
         ->toContain('"staging"')
         ->toContain('"local"')
+        ->toContain('"preview"')
         ->toContain(IdentityDevSeeder::class)
         ->toContain('development dependency');
 });
@@ -54,3 +55,23 @@ it('does nothing and does not refuse in local with debug off', function () {
 
     expect(true)->toBeTrue();
 });
+
+it('does nothing and does not refuse in preview when preview config or app key is missing or invalid', function (array $override) {
+    app()->instance('env', 'preview');
+    config(array_merge([
+        'app.debug' => true,
+        'app.key' => 'base64:'.base64_encode(str_repeat('p', 32)),
+        'identity-dev.preview.secret' => str_repeat('s', 40),
+        'identity-dev.preview.host' => 'pmctquest.playstudeo.in',
+    ], $override));
+
+    seed();
+
+    expect(true)->toBeTrue();
+})->with([
+    'missing secret' => [['identity-dev.preview.secret' => null]],
+    'short secret' => [['identity-dev.preview.secret' => 'too-short']],
+    'missing host' => [['identity-dev.preview.host' => null]],
+    'wildcard host' => [['identity-dev.preview.host' => '*.playstudeo.in']],
+    'blank app key' => [['app.key' => '']],
+]);
