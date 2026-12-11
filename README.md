@@ -1,10 +1,10 @@
 # studeo/identity-dev
 
-Development conveniences for `studeo/identity`, for local work only: a seeder with one user for each tier, a footer toolbar that makes you any of those users with one click, and the removal of the second-factor, email-verification and password-confirmation friction that Identity rightly imposes in production.
+Development conveniences for `studeo/identity`, for local work and optional isolated client preview deployments: a seeder with one user for each tier, a footer toolbar that makes you any of those users with one click, and the removal of the second-factor, email-verification and password-confirmation friction that Identity rightly imposes in production.
 
 ## Status
 
-Published for the maintainer's own use and offered as-is under the MIT license. The version line is `0.x`: a minor release may break, so pin `^0.1`. Issues and pull requests may go unanswered; forks are welcome. Security reports go through the private reporting route in [SECURITY.md](SECURITY.md).
+Published for the maintainer's own use and offered as-is under the MIT license. The version line is `0.x`: a minor release may break, so pin `^0.2`. Issues and pull requests may go unanswered; forks are welcome. Security reports go through the private reporting route in [SECURITY.md](SECURITY.md).
 
 ## Table of Contents
 
@@ -30,7 +30,7 @@ Identity is strict on purpose: an administrator without a second factor is refus
 Install as a development dependency:
 
 ```bash
-composer require --dev studeo/identity-dev:^0.1
+composer require --dev studeo/identity-dev:^0.2
 ```
 
 The package does not register itself. Register its provider by hand, inside a block that runs only in the `local` environment, in the host's `AppServiceProvider`:
@@ -61,13 +61,48 @@ public function register(): void
 }
 ```
 
-Preview mode fails closed unless `preview.secret` (`IDENTITY_DEV_PREVIEW_SECRET`, at least thirty-two characters, kept strictly on the server) and `preview.host` (`IDENTITY_DEV_PREVIEW_HOST`, one exact single hostname such as `preview.example.com`) are configured in `config/identity-dev.php`, along with a non-blank `app.key`. It never registers `identity-dev:sanitize`. Mint host-bound, time-bounded preview links for one to three days with:
+### Environment and configuration
 
+Set the preview environment variables on the preview server (no host configuration file needs to be published; `IdentityPreviewServiceProvider` merges `config/identity-dev.php` automatically):
+
+```dotenv
+APP_ENV=preview
+APP_DEBUG=false
+IDENTITY_DEV_PREVIEW_SECRET=replace-with-a-server-only-random-secret
+IDENTITY_DEV_PREVIEW_HOST=preview.example.com
 ```
+
+Preview mode fails closed unless `preview.secret` (`IDENTITY_DEV_PREVIEW_SECRET`, at least thirty-two characters, kept strictly on the server) and `preview.host` (`IDENTITY_DEV_PREVIEW_HOST`, one exact single hostname with no wildcards, lists, schemes, or ports) are configured in `config/identity-dev.php`, along with a non-blank `app.key`. It never registers `identity-dev:sanitize`.
+
+Because `preview.host` is matched strictly against the raw `Host` header (never `X-Forwarded-Host`), ensure your reverse proxy preserves the preview hostname and terminates HTTPS cleanly (HTTPS requests use the `__Host-` cookie prefix).
+
+### Seeding preview accounts
+
+Include `preview` where the host's `DatabaseSeeder` invokes `IdentityDevSeeder` (or your subclass implementing `afterSeed()`):
+
+```php
+if (app()->environment('local', 'preview')) {
+    $this->call(\Studeo\IdentityDev\Database\Seeders\IdentityDevSeeder::class);
+}
+```
+
+When `IdentityDevSeeder` runs in active `preview` mode (`APP_DEBUG=false` is allowed), each newly created account receives a unique random forty-character throwaway password instead of `SeededUser::PASSWORD`, keeping password login closed. `afterSeed()` runs only when seeding actually ran, and unconfigured `preview` environments skip seeding silently.
+
+### Deploying, minting links, and revoking access
+
+Install dev dependencies on the preview host (while keeping `composer install --no-dev` on production), migrate and seed, warm the framework caches, and mint an expiring unlock link for one to three days (`1d`, `2d`, or `3d`):
+
+```bash
+composer install
+php artisan migrate --force
+php artisan db:seed --force
+php artisan optimize
 php artisan identity-dev:preview-link --expires=1d
 ```
 
-Opening the printed `#grant=<exp>.<sig>` link unlocks the preview toolbar in an `HttpOnly` cookie aligned to the grant's exact expiry timestamp (`X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-store`). Unauthorized visitors receive zero toolbar bytes and `404` on preview toolbar routes, while unlocked visitors see a `Preview:` pill with a `Lock` button and per-request relaxation scoped strictly to `@identity-dev.test` accounts; rotating `IDENTITY_DEV_PREVIEW_SECRET` revokes all minted links and active cookies immediately. All preview routes bind controller actions and `IdentityPreviewServiceProvider` respects cached configuration and cached routes (`config:cache` and `route:cache` / `php artisan optimize`); after rotating or clearing `IDENTITY_DEV_PREVIEW_SECRET` in an optimized deployment, run `php artisan config:cache` again (and `php artisan route:cache` or `php artisan route:clear` when deactivating preview mode). When `IdentityDevSeeder` runs in active `preview` mode, each newly created account receives a unique random forty-character throwaway password instead of `SeededUser::PASSWORD`, keeping password login closed.
+Opening the printed `#grant=<exp>.<sig>` link unlocks the preview toolbar in an `HttpOnly` cookie aligned to the grant's exact expiry timestamp (`X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-store`). Unauthorized visitors receive zero toolbar bytes and `404` on preview toolbar routes, while unlocked visitors see a `Preview:` pill with a `Lock` button and per-request relaxation scoped strictly to `@identity-dev.test` accounts.
+
+Rotating or clearing `IDENTITY_DEV_PREVIEW_SECRET` revokes all minted links and active cookies immediately. All preview routes bind controller actions and `IdentityPreviewServiceProvider` respects cached configuration and cached routes (`config:cache` and `route:cache` / `php artisan optimize`); after rotating or clearing `IDENTITY_DEV_PREVIEW_SECRET` in an optimized deployment, run `php artisan config:cache` again (and `php artisan route:cache` or `php artisan route:clear` when deactivating preview mode).
 
 ## What it relaxes
 

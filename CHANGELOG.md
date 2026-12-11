@@ -4,6 +4,8 @@ Breaking and notable changes per release, following [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.2.0]
+
 - Added `IdentityPreviewServiceProvider` for isolated `preview` environments (`APP_DEBUG=false`), `config/identity-dev.php` (`preview.secret` and single-hostname `preview.host`), fail-closed `PreviewHost` / `PreviewConfig` / `PreviewGate` HMAC-SHA256 grant verification, and `identity-dev:preview-link` (`--expires=1d`..`3d`) with `NotPreviewEnvironmentException` and `PreviewLinkRefusedException`.
 - Added preview unlock and lock routes (`GET`/`POST /identity-dev/unlock` and `POST /identity-dev/lock`) with single-host and cookie-grant middleware (`RequirePreviewHost`, `RequirePreviewGrant`), `HttpOnly` aligned preview cookies excluded from cookie encryption, gated `InjectToolbar` + `Preview:` / `Lock` toolbar UI, and per-request scoped `RelaxIdentityForPreview` middleware with `try/finally` configuration restoration.
 - Updated `IdentityDevSeeder` to support active `preview` mode (allowing `APP_DEBUG=false`, assigning unique random forty-character throwaway passwords per user so password login stays closed, staying silent when preview config is missing or invalid, and refusing when a real non-reserved owner exists) and added a `protected afterSeed(): void` hook invoked only when seeding ran.
